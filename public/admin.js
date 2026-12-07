@@ -59,12 +59,12 @@ async function refresh() {
 
         <br><br>
 
-        <button
-          class="btn primary"
-          data-reply-email="${safe(m.email)}"
-          data-reply-name="${safe(m.name)}">
-          Reply by Email
-        </button>
+        <form data-reply-form="${safe(m.id)}" style="margin:12px 0">
+          <label for="reply-${safe(m.id)}">Write your reply</label>
+          <textarea id="reply-${safe(m.id)}" name="reply" maxlength="5000" required placeholder="Write your email reply here..."></textarea>
+          <button class="btn primary" type="submit">Send Reply</button>
+          <p class="status" data-reply-status="${safe(m.id)}" aria-live="polite"></p>
+        </form>
 
         <button
           class="btn secondary"
@@ -137,25 +137,6 @@ $("#projectForm").addEventListener("submit", async e => {
 $("#dashboard").addEventListener("click", async e => {
   const p = e.target.dataset.delProject;
   const m = e.target.dataset.delMessage;
-  const email = e.target.dataset.replyEmail;
-  const name = e.target.dataset.replyName;
-
-  // Reply by email
-  if (email) {
-    const subject = encodeURIComponent(
-      "Re: Your message to Yamral"
-    );
-
-    const body = encodeURIComponent(
-      `Hello ${name || ""},\n\nThank you for your message.\n\nBest regards,\nYamral Mihretu`
-    );
-
-    window.location.href =
-      `mailto:${encodeURIComponent(email)}?subject=${subject}&body=${body}`;
-
-    return;
-  }
-
   // Delete project or message
   try {
     if (p) {
@@ -176,6 +157,35 @@ $("#dashboard").addEventListener("click", async e => {
 
   } catch (err) {
     alert(err.message);
+  }
+});
+
+
+ // Send a reply directly from the admin panel
+$("#dashboard").addEventListener("submit", async e => {
+  const form = e.target.closest("form[data-reply-form]");
+  if (!form) return;
+
+  e.preventDefault();
+  const id = form.dataset.replyForm;
+  const status = form.querySelector("[data-reply-status]");
+  const button = form.querySelector('button[type="submit"]');
+  const reply = new FormData(form).get("reply");
+
+  button.disabled = true;
+  status.textContent = "Sending...";
+
+  try {
+    const result = await api("/api/admin/messages/" + encodeURIComponent(id) + "/reply", {
+      method: "POST",
+      body: JSON.stringify({ reply })
+    });
+    status.textContent = result.message || "Reply sent.";
+    form.reset();
+  } catch (err) {
+    status.textContent = err.message;
+  } finally {
+    button.disabled = false;
   }
 });
 
