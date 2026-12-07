@@ -6,6 +6,7 @@ const session = require("express-session");
 const helmet = require("helmet");
 const bcrypt = require("bcryptjs");
 const { Pool } = require("pg");
+const nodemailer = require("nodemailer");
 const path = require("path");
 
 const app = express();
@@ -190,6 +191,61 @@ app.get("/api/admin/messages", requireAdmin, async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "Could not load messages." });
+  }
+});
+
+
+app.post("/api/admin/messages/:id/reply", requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { reply } = req.body || {};
+
+    if (!Number.isInteger(id) || id < 1) {
+      return res.status(400).json({ error: "Invalid message ID." });
+    }
+    if (typeof reply !== "string" || !reply.trim()) {
+      return res.status(400).json({ error: "Please write a reply." });
+    }
+    if (reply.trim().length > 5000) {
+      return res.status(400).json({ error: "Reply is too long (maximum 5000 characters)." });
+    }
+    if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
+      return res.status(503).json({
+        error: "Email is not configured yet. Add GMAIL_USER and GMAIL_APP_PASSWORD in Render Environment."
+      });
+    }
+
+    const result = await pool.query(
+      "SELECT name, email FROM messages WHERE id = $1",
+      [id]
+    );
+    if (!result.rowCount) {
+      return res.status(404).json({ error: "Message not found." });
+    }
+
+    const recipient = result.rows[0];
+    const transporter = nodemailer.createTransport({
+      service: "gmail",
+      auth: {
+        user: process.env.GMAIL_USER,
+        pass: process.env.GMAIL_APP_PASSWORD
+      }
+    });
+
+    await transporter.sendMail({
+      from: process.env.GMAIL_USER,
+      to: recipient.email,
+      replyTo: process.env.GMAIL_USER,
+      subject: "Re: Your message to Yamral",
+      text: `Hello ${recipient.name},\n\n${reply.trim()}\n\nBest regards,\nYamral Mihretu`
+    });
+
+    res.json({ ok: true, message: "Reply email sent successfully." });
+  } catch (error) {
+    console.error("Email reply failed:", error);
+    res.status(500).json({
+      error: "Could not send the reply email. Check the Gmail settings in Render."
+    });
   }
 });
 
